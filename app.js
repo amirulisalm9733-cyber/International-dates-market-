@@ -11,6 +11,88 @@ function openProduct(id){selected=products.find(p=>String(p.id)===String(id));if
 function updateCount(){$('cartCount').textContent=cart.length}
 function calc(){let weight=cart.reduce((s,x)=>s+(x.unit==='কেজি'?x.qty:0),0),subtotal=cart.reduce((s,x)=>s+x.product.price*x.qty,0),delivery=0;if(settings.delivery_enabled&&weight>0&&weight<Number(settings.free_delivery_min_kg||2))delivery=Number(settings.delivery_charge||30);else if(!settings.delivery_enabled&&weight>0)delivery=Number(settings.delivery_charge||30);return{weight,subtotal,delivery,total:subtotal+delivery}}
 function showCart(){let t=calc(),rows=cart.map((x,i)=>`<div class="cart-row"><div><b>${escapeHtml(x.product.name)}</b><small>${escapeHtml(Object.values(x.opts).join(' • '))} · ${x.qty} ${escapeHtml(x.unit)}</small><button class="text-btn" data-remove="${i}">সরান</button></div><b>${money(x.product.price*x.qty)}</b></div>`).join('');$('checkoutContent').innerHTML=`<span class="eyebrow">YOUR ORDER</span><h2>আপনার কার্ট</h2>${rows||'<p>কার্ট খালি। পণ্য বেছে নিন।</p>'}<div class="totals"><div class="total-line"><span>পণ্যের মূল্য</span><b>${money(t.subtotal)}</b></div><div class="total-line"><span>ডেলিভারি চার্জ</span><b>${t.delivery?money(t.delivery):'ফ্রি'}</b></div><div class="total-line grand"><span>সর্বমোট</span><span>${money(t.total)}</span></div></div>${cart.length?`<h3>ডেলিভারি ও ঠিকানার তথ্য</h3><form id="orderForm"><div class="field"><label>অর্ডার পদ্ধতি</label><select id="method"><option>Home Delivery</option><option>Store Pickup</option></select></div><div class="form-grid"><div class="field"><label>আপনার নাম *</label><input id="custName" required></div><div class="field"><label>মোবাইল নম্বর *</label><input id="phone" required inputmode="numeric" pattern="[0-9+ -]{10,15}"></div><div class="field"><label>PIN কোড *</label><input id="pin" required></div><div class="field"><label>বাড়ি/ফ্ল্যাট নম্বর *</label><input id="house" required></div><div class="field wide"><label>রাস্তা/পাড়া *</label><input id="street" required></div><div class="field"><label>গ্রাম/এলাকা *</label><input id="area" required></div><div class="field"><label>পোস্ট অফিস</label><input id="po"></div><div class="field"><label>থানা *</label><input id="ps" value="Baduria" required></div><div class="field"><label>জেলা *</label><input id="district" value="North 24 Parganas" required></div><div class="field wide"><label>ল্যান্ডমার্ক</label><input id="landmark"></div></div><div class="field"><label>পেমেন্ট পদ্ধতি</label><select id="payment"><option value="COD">Cash on Delivery</option><option value="ONLINE" ${cfg.RAZORPAY_KEY_ID?'':'disabled'}>Online Payment (গেটওয়ে সেটআপ প্রয়োজন)</option></select></div><div class="field"><label>ডেলিভারির তারিখ</label><input id="date" type="date"></div><div class="field"><label>সময়</label><select id="time"><option>সকাল ৭টা–১০টা</option><option>সকাল ১০টা–দুপুর ১টা</option><option>দুপুর ১টা–বিকেল ৫টা</option><option>বিকেল ৫টা–রাত ৯টা</option></select></div><div class="field"><label>অতিরিক্ত নির্দেশ</label><textarea id="notes" rows="2"></textarea></div><button class="solid-btn" type="submit">অর্ডার নিশ্চিত করুন (WhatsApp)</button></form>`:''}`;document.querySelectorAll('[data-remove]').forEach(b=>b.onclick=()=>{cart.splice(+b.dataset.remove,1);updateCount();showCart()});modal('cartModal',true);let form=$('orderForm');if(form)form.onsubmit=submitOrder;}
-async function submitOrder(e){e.preventDefault();let t=calc(),get=id=>$(id)?.value||'',order={customer_name:get('custName'),phone:get('phone'),method:get('method'),payment_method:get('payment'),details:{address:{pin:get('pin'),house:get('house'),street:get('street'),area:get('area'),po:get('po'),ps:get('ps'),district:get('district'),landmark:get('landmark')},delivery_date:get('date'),delivery_time:get('time'),notes:get('notes'),items:cart.map(x=>({product_id:x.product.id,name:x.product.name,quantity:x.qty,unit:x.unit,unit_price:x.product.price,options:x.opts})),subtotal:t.subtotal,delivery:t.delivery},total:t.total,status:'Pending'};let orderId='LOCAL-'+Date.now();if(sb){let {data,error}=await sb.from('orders').insert(order).select('id').single();if(error){alert('অর্ডার ডেটাবেসে সেভ হয়নি: '+error.message+'। WhatsApp-এ পাঠানো বন্ধ রাখা হয়েছে।');return}orderId=data.id;}let msg=`INTERNATIONAL DATES MARKET — ORDER\nOrder ID: ${orderId}\nName: ${order.customer_name}\nPhone: ${order.phone}\nPayment: ${order.payment_method}\nItems:\n${order.details.items.map(x=>`${x.name} — ${x.quantity} ${x.unit} × ₹${x.unit_price}`).join('\n')}\nSubtotal: ₹${t.subtotal}\nDelivery: ₹${t.delivery}\nTOTAL: ₹${t.total}\nAddress: ${Object.values(order.details.address).join(', ')}\nDelivery: ${get('date')} ${get('time')}\nNotes: ${get('notes')}`;let wa=`https://wa.me/${settings.whatsapp||cfg.WHATSAPP_NUMBER}?text=${encodeURIComponent(msg)}`;window.open(wa,'_blank');cart=[];updateCount();modal('cartModal',false);alert('অর্ডার ID: '+orderId+'\nএই ID দিয়ে ওয়েবসাইটে অর্ডার ট্র্যাক করতে পারবেন।');}
-$('trackForm').onsubmit=async e=>{e.preventDefault();let id=$('trackId').value.trim();if(!sb){$('trackResult').textContent='অর্ডার ট্র্যাক করতে Supabase সংযোগ দরকার।';return}let {data,error}=await sb.from('orders').select('id,status,created_at,method').eq('id',id).maybeSingle();$('trackResult').textContent=error?'ট্র্যাক করা যায়নি।':data?`অর্ডার ${data.id} · অবস্থা: ${data.status} · ${new Date(data.created_at).toLocaleString('bn-IN')}`:'এই Order ID পাওয়া যায়নি।'};
-$('year').textContent=new Date().getFullYear();load();
+async function submitOrder(e) {
+  e.preventDefault();
+
+  let t = calc();
+  let get = id => $(id)?.value || '';
+
+  let order = {
+    customer_name: get('custName'),
+    phone: get('phone'),
+    method: get('method'),
+    payment_method: get('payment'),
+    details: {
+      address: {
+        pin: get('pin'),
+        house: get('house'),
+        street: get('street'),
+        area: get('area'),
+        po: get('po'),
+        ps: get('ps'),
+        district: get('district'),
+        landmark: get('landmark')
+      },
+      delivery_date: get('date'),
+      delivery_time: get('time'),
+      notes: get('notes'),
+      items: cart.map(x => ({
+        product_id: x.product.id,
+        name: x.product.name,
+        quantity: x.qty,
+        unit: x.unit,
+        unit_price: x.product.price,
+        options: x.opts
+      })),
+      subtotal: t.subtotal,
+      delivery: t.delivery
+    },
+    total: t.total,
+    status: 'Pending'
+  };
+
+  let orderId = 'LOCAL-' + Date.now();
+
+  if (sb) {
+    let { data, error } = await sb.rpc('idm_submit_order', {
+      order_data: order
+    });
+
+    if (error) {
+      alert('অর্ডার সেভ হয়নি: ' + error.message);
+      return;
+    }
+
+    orderId = data;
+  } else {
+    alert('Supabase সংযোগ নেই। অর্ডার করা যাচ্ছে না।');
+    return;
+  }
+
+  let msg = `INTERNATIONAL DATES MARKET — ORDER
+Order ID: ${orderId}
+Name: ${order.customer_name}
+Phone: ${order.phone}
+Payment: ${order.payment_method}
+Items:
+${order.details.items.map(x =>
+  `${x.name} — ${x.quantity} ${x.unit} × ₹${x.unit_price}`
+).join('\n')}
+Subtotal: ₹${t.subtotal}
+Delivery: ₹${t.delivery}
+TOTAL: ₹${t.total}
+Address: ${Object.values(order.details.address).join(', ')}
+Delivery: ${get('date')} ${get('time')}
+Notes: ${get('notes')}`;
+
+  let wa = `https://wa.me/${settings.whatsapp || cfg.WHATSAPP_NUMBER}?text=${encodeURIComponent(msg)}`;
+
+  window.open(wa, '_blank');
+
+  cart = [];
+  updateCount();
+  modal('cartModal', false);
+
+  alert('অর্ডার ID: ' + orderId +
+    '\nএই ID দিয়ে ওয়েবসাইটে অর্ডার ট্র্যাক করতে পারবেন।');
+}
