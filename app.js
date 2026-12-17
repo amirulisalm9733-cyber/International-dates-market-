@@ -51,4 +51,4 @@ async function load() {
     ? `${settings.free_delivery_min_kg} কেজি বা তার বেশি মাংস নিলে ফ্রি ডেলিভারি। এর কম হলে ₹${settings.delivery_charge} চার্জ।`
     : 'বর্তমানে ফ্রি ডেলিভারি অফার বন্ধ। ডেলিভারি চার্জ প্রযোজ্য।';
 }
-
+load();
