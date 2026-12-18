@@ -1,6 +1,41 @@
 (()=>{const C=window.IDM_CONFIG||{},$=id=>document.getElementById(id),sb=window.supabase?.createClient(C.SUPABASE_URL,C.SUPABASE_ANON_KEY);let session=null,allProducts=[];const msg=(s)=>$("loginMsg").textContent=s;async function boot(){if(!sb||C.SUPABASE_URL.includes("YOUR-PROJECT"))return msg("আগে config.js-এ Supabase সেটিংস বসান।");let {data}=await sb.auth.getSession();if(data.session){session=data.session;await show()}$("loginBtn").onclick=login;$("logout").onclick=async()=>{await sb.auth.signOut();location.reload()};document.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>tab(b.dataset.tab));$("productForm").onsubmit=saveProduct;$("clearProduct").onclick=clearForm;$("settingsForm").onsubmit=saveSettings}
 async function login(){let {data,error}=await sb.auth.signInWithPassword({email:$("email").value,password:$("password").value});if(error)return msg(error.message);session=data.session;await show()}
-async function show(){let {data:admin}=await sb.from("admin_users").select("user_id").eq("user_id",session.user.id).maybeSingle();if(!admin){await sb.auth.signOut();return msg("এই অ্যাকাউন্ট Admin allowlist-এ নেই।")} $("login").hidden=true;$("dashboard").hidden=false;$("logout").hidden=false;await Promise.all([loadProducts(),loadOrders(),loadSettings()])}
+async function show() {
+  const { data: { user }, error: userError } =
+    await sb.auth.getUser();
+
+  if (userError || !user) {
+    return msg("Login যাচাই করা যায়নি: " +
+      (userError?.message || "User পাওয়া যায়নি"));
+  }
+
+  const { data: admin, error: adminError } = await sb
+    .from("admin_users")
+    .select("user_id")
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+  if (adminError) {
+    return msg("Admin যাচাইয়ের Database Error: " +
+      adminError.message);
+  }
+
+  if (!admin) {
+    return msg("এই User Admin Allowlist-এ নেই। User ID: " + user.id);
+  }
+
+  session = (await sb.auth.getSession()).data.session;
+
+  $("login").hidden = true;
+  $("dashboard").hidden = false;
+  $("logout").hidden = false;
+
+  await Promise.all([
+    loadProducts(),
+    loadOrders(),
+    loadSettings()
+  ]);
+}
 function tab(name){document.querySelectorAll("[id^=tab-]").forEach(x=>x.hidden=true);$("tab-"+name).hidden=false;document.querySelectorAll("[data-tab]").forEach(x=>x.classList.toggle("active",x.dataset.tab===name));if(name==="orders")loadOrders()}
 async function loadProducts(){let {data}=await sb.from("products").select("*").order("sort_order");allProducts=data||[];$("productsList").innerHTML=allProducts.map(p=>`<div class="admin-item"><img src="${(p.image_urls||[])[0]||p.image_url||""}"><b>${p.name}</b><p>${p.category} · ₹${p.price}/${p.unit}</p><button class="admin-action" data-edit="${p.id}">Edit</button> <button class="admin-action" data-del="${p.id}">Delete</button></div>`).join("");document.querySelectorAll("[data-edit]").forEach(b=>b.onclick=()=>edit(b.dataset.edit));document.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>remove(b.dataset.del))}
 async function saveProduct(e){e.preventDefault();let id=$("pid").value,urls=[];for(let f of $("pimages").files){let path=`${Date.now()}-${Math.random().toString(36).slice(2)}-${f.name.replace(/[^a-zA-Z0-9._-]/g,"_")}`;let {error}=await sb.storage.from("idm-product-images").upload(path,f,{upsert:false});if(error)return alert(error.message);let {data}=sb.storage.from("idm-product-images").getPublicUrl(path);urls.push(data.publicUrl)}let old=allProducts.find(p=>String(p.id)===id);let payload={name:$("pname").value,category:$("pcat").value,price:Number($("pprice").value),unit:$("punit").value,description:$("pdesc").value,stock:$("pstock").value===""?null:Number($("pstock").value),sort_order:Number($("psort").value),active:true};if(urls.length)payload.image_urls=[...(old?.image_urls||[]),...urls];let q=id?sb.from("products").update(payload).eq("id",id):sb.from("products").insert({...payload,id:crypto.randomUUID()});let {error}=await q;if(error)alert(error.message);else{clearForm();loadProducts()}}
