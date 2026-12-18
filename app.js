@@ -39,19 +39,20 @@ function account(){
     <div class="stack">
       <h3>নতুন অ্যাকাউন্ট তৈরি করুন</h3>
 
-      <label>User ID
-        <input id="authUserId" type="text"
-          placeholder="আপনার পছন্দের User ID"
-          autocomplete="username">
+      <label>Email Address
+        <input id="authEmail" type="email"
+          placeholder="আপনার ইমেইল লিখুন"
+          autocomplete="email">
       </label>
 
       <label>Password
         <input id="authPass" type="password"
-          minlength="8" placeholder="কমপক্ষে ৮ অক্ষর"
+          minlength="8"
+          placeholder="কমপক্ষে ৮ অক্ষর"
           autocomplete="new-password">
       </label>
 
-      <button class="solid-btn" id="registerUser">
+      <button class="solid-btn" id="registerEmail">
         Registration করুন
       </button>
 
@@ -59,10 +60,10 @@ function account(){
 
       <h3>আগের অ্যাকাউন্টে Login</h3>
 
-      <label>User ID
-        <input id="loginUserId" type="text"
-          placeholder="আপনার User ID"
-          autocomplete="username">
+      <label>Email Address
+        <input id="loginEmail" type="email"
+          placeholder="আপনার ইমেইল লিখুন"
+          autocomplete="email">
       </label>
 
       <label>Password
@@ -71,7 +72,7 @@ function account(){
           autocomplete="current-password">
       </label>
 
-      <button class="solid-btn" id="userLogin">
+      <button class="solid-btn" id="emailLogin">
         Login করুন
       </button>
 
@@ -81,17 +82,13 @@ function account(){
 
   modal("accountModal",true);
 
-  function makeLoginEmail(id){
-    return id.trim().toLowerCase() + "@idm-login.example";
-  }
-
-  $("registerUser").onclick = async () => {
-    const username = $("authUserId").value.trim();
+  $("registerEmail").onclick = async () => {
+    const email = $("authEmail").value.trim().toLowerCase();
     const password = $("authPass").value;
 
-    if(!/^[a-zA-Z0-9_]{4,20}$/.test(username)){
+    if(!email || !password){
       $("authMsg").textContent =
-        "User ID ৪-২০ অক্ষরের হতে হবে। ইংরেজি অক্ষর, সংখ্যা ও _ ব্যবহার করুন।";
+        "Email ও Password দিন।";
       return;
     }
 
@@ -102,11 +99,8 @@ function account(){
     }
 
     const {data,error} = await sb.auth.signUp({
-      email: makeLoginEmail(username),
-      password,
-      options: {
-        data: { username: username.toLowerCase() }
-      }
+      email,
+      password
     });
 
     if(error){
@@ -116,32 +110,36 @@ function account(){
 
     if(!data.session){
       $("authMsg").textContent =
-        "Registration সম্পন্ন হয়নি। Supabase-এ Email Confirmations OFF আছে কি না পরীক্ষা করুন।";
+        "Registration হয়েছে। Email Confirmation সম্পন্ন করে Login করুন।";
       return;
     }
 
     user = data.user;
+
+    $("authMsg").textContent =
+      "অ্যাকাউন্ট সফলভাবে তৈরি হয়েছে।";
+
     accountDashboard();
   };
 
-  $("userLogin").onclick = async () => {
-    const username = $("loginUserId").value.trim();
+  $("emailLogin").onclick = async () => {
+    const email = $("loginEmail").value.trim().toLowerCase();
     const password = $("loginPass").value;
 
-    if(!username || !password){
+    if(!email || !password){
       $("authMsg").textContent =
-        "User ID ও Password দিন।";
+        "Email ও Password দিন।";
       return;
     }
 
     const {data,error} = await sb.auth.signInWithPassword({
-      email: makeLoginEmail(username),
+      email,
       password
     });
 
     if(error){
       $("authMsg").textContent =
-        "User ID অথবা Password সঠিক নয়।";
+        "Email অথবা Password সঠিক নয়।";
       return;
     }
 
