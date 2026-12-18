@@ -37,16 +37,19 @@ function account(){
     <h2>Customer Account</h2>
 
     <div class="stack">
+
       <h3>নতুন অ্যাকাউন্ট তৈরি করুন</h3>
 
       <label>Email Address
-        <input id="authEmail" type="email"
+        <input id="authEmail"
+          type="email"
           placeholder="আপনার ইমেইল লিখুন"
           autocomplete="email">
       </label>
 
       <label>Password
-        <input id="authPass" type="password"
+        <input id="authPass"
+          type="password"
           minlength="8"
           placeholder="কমপক্ষে ৮ অক্ষর"
           autocomplete="new-password">
@@ -61,13 +64,15 @@ function account(){
       <h3>আগের অ্যাকাউন্টে Login</h3>
 
       <label>Email Address
-        <input id="loginEmail" type="email"
+        <input id="loginEmail"
+          type="email"
           placeholder="আপনার ইমেইল লিখুন"
           autocomplete="email">
       </label>
 
       <label>Password
-        <input id="loginPass" type="password"
+        <input id="loginPass"
+          type="password"
           placeholder="আপনার Password"
           autocomplete="current-password">
       </label>
@@ -77,18 +82,24 @@ function account(){
       </button>
 
       <p id="authMsg" class="notice"></p>
+
     </div>
   `;
 
   modal("accountModal",true);
 
+  // Email Registration
   $("registerEmail").onclick = async () => {
-    const email = $("authEmail").value.trim().toLowerCase();
-    const password = $("authPass").value;
+
+    const email =
+      $("authEmail").value.trim().toLowerCase();
+
+    const password =
+      $("authPass").value;
 
     if(!email || !password){
       $("authMsg").textContent =
-        "Email ও Password দিন।";
+        "Email Address ও Password দিন।";
       return;
     }
 
@@ -99,8 +110,8 @@ function account(){
     }
 
     const {data,error} = await sb.auth.signUp({
-      email,
-      password
+      email: email,
+      password: password
     });
 
     if(error){
@@ -110,32 +121,38 @@ function account(){
 
     if(!data.session){
       $("authMsg").textContent =
-        "Registration হয়েছে। Email Confirmation সম্পন্ন করে Login করুন।";
+        "Registration হয়েছে। আপনার Email Confirmation সম্পন্ন করুন, তারপর Login করুন।";
       return;
     }
 
     user = data.user;
 
     $("authMsg").textContent =
-      "অ্যাকাউন্ট সফলভাবে তৈরি হয়েছে।";
+      "আপনার অ্যাকাউন্ট সফলভাবে তৈরি হয়েছে।";
 
     accountDashboard();
   };
 
+  // Email Login
   $("emailLogin").onclick = async () => {
-    const email = $("loginEmail").value.trim().toLowerCase();
-    const password = $("loginPass").value;
+
+    const email =
+      $("loginEmail").value.trim().toLowerCase();
+
+    const password =
+      $("loginPass").value;
 
     if(!email || !password){
       $("authMsg").textContent =
-        "Email ও Password দিন।";
+        "Email Address ও Password দিন।";
       return;
     }
 
-    const {data,error} = await sb.auth.signInWithPassword({
-      email,
-      password
-    });
+    const {data,error} =
+      await sb.auth.signInWithPassword({
+        email: email,
+        password: password
+      });
 
     if(error){
       $("authMsg").textContent =
@@ -144,6 +161,7 @@ function account(){
     }
 
     user = data.user;
+
     accountDashboard();
   };
 }
