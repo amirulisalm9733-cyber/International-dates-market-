@@ -39,18 +39,19 @@ function account(){
     <div class="stack">
       <h3>নতুন অ্যাকাউন্ট তৈরি করুন</h3>
 
-      <label>মোবাইল নম্বর (Country Code সহ)
-        <input id="authPhone" type="tel"
-          placeholder="+919876543210" autocomplete="tel">
+      <label>User ID
+        <input id="authUserId" type="text"
+          placeholder="আপনার পছন্দের User ID"
+          autocomplete="username">
       </label>
 
-      <label>নতুন পাসওয়ার্ড
+      <label>Password
         <input id="authPass" type="password"
-          minlength="8" autocomplete="new-password"
-          placeholder="কমপক্ষে ৮ অক্ষর">
+          minlength="8" placeholder="কমপক্ষে ৮ অক্ষর"
+          autocomplete="new-password">
       </label>
 
-      <button class="solid-btn" id="registerPhone">
+      <button class="solid-btn" id="registerUser">
         Registration করুন
       </button>
 
@@ -58,17 +59,19 @@ function account(){
 
       <h3>আগের অ্যাকাউন্টে Login</h3>
 
-      <label>মোবাইল নম্বর
-        <input id="loginPhone" type="tel"
-          placeholder="+919876543210" autocomplete="tel">
+      <label>User ID
+        <input id="loginUserId" type="text"
+          placeholder="আপনার User ID"
+          autocomplete="username">
       </label>
 
-      <label>পাসওয়ার্ড
+      <label>Password
         <input id="loginPass" type="password"
+          placeholder="আপনার Password"
           autocomplete="current-password">
       </label>
 
-      <button class="solid-btn" id="phoneLogin">
+      <button class="solid-btn" id="userLogin">
         Login করুন
       </button>
 
@@ -78,25 +81,32 @@ function account(){
 
   modal("accountModal",true);
 
-  $("registerPhone").onclick = async () => {
-    const phone = $("authPhone").value.trim();
+  function makeLoginEmail(id){
+    return id.trim().toLowerCase() + "@idm-login.example";
+  }
+
+  $("registerUser").onclick = async () => {
+    const username = $("authUserId").value.trim();
     const password = $("authPass").value;
 
-    if(!phone || !password){
+    if(!/^[a-zA-Z0-9_]{4,20}$/.test(username)){
       $("authMsg").textContent =
-        "মোবাইল নম্বর ও পাসওয়ার্ড দিন।";
+        "User ID ৪-২০ অক্ষরের হতে হবে। ইংরেজি অক্ষর, সংখ্যা ও _ ব্যবহার করুন।";
       return;
     }
 
     if(password.length < 8){
       $("authMsg").textContent =
-        "পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে।";
+        "Password কমপক্ষে ৮ অক্ষরের হতে হবে।";
       return;
     }
 
     const {data,error} = await sb.auth.signUp({
-      phone,
-      password
+      email: makeLoginEmail(username),
+      password,
+      options: {
+        data: { username: username.toLowerCase() }
+      }
     });
 
     if(error){
@@ -106,46 +116,36 @@ function account(){
 
     if(!data.session){
       $("authMsg").textContent =
-        "Registration হয়েছে। Supabase Phone Confirmation বন্ধ আছে কি না পরীক্ষা করুন।";
+        "Registration সম্পন্ন হয়নি। Supabase-এ Email Confirmations OFF আছে কি না পরীক্ষা করুন।";
       return;
     }
 
     user = data.user;
-
-    await sb.from("customer_profiles").upsert({
-      user_id:user.id,
-      phone:user.phone
-    });
-
-    $("authMsg").textContent =
-      "অ্যাকাউন্ট সফলভাবে তৈরি হয়েছে।";
-
     accountDashboard();
   };
 
-  $("phoneLogin").onclick = async () => {
-    const phone = $("loginPhone").value.trim();
+  $("userLogin").onclick = async () => {
+    const username = $("loginUserId").value.trim();
     const password = $("loginPass").value;
 
-    if(!phone || !password){
+    if(!username || !password){
       $("authMsg").textContent =
-        "মোবাইল নম্বর ও পাসওয়ার্ড দিন।";
+        "User ID ও Password দিন।";
       return;
     }
 
-    const {data,error} =
-      await sb.auth.signInWithPassword({
-        phone,
-        password
-      });
+    const {data,error} = await sb.auth.signInWithPassword({
+      email: makeLoginEmail(username),
+      password
+    });
 
     if(error){
-      $("authMsg").textContent = error.message;
+      $("authMsg").textContent =
+        "User ID অথবা Password সঠিক নয়।";
       return;
     }
 
     user = data.user;
-
     accountDashboard();
   };
 }
