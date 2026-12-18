@@ -26,10 +26,130 @@ $("openCart").onclick=()=>modal("cartModal",true);$("checkoutBtn").onclick=()=>{
 $("checkoutForm").onsubmit=async e=>{e.preventDefault();if(!user){say("অর্ডার করতে আগে মোবাইল OTP দিয়ে অ্যাকাউন্টে লগইন করুন।");modal("checkoutModal",false);account();return}let lines=cart.map(x=>{let p=products.find(y=>String(y.id)===String(x.id));return p?{product_id:p.id,name:p.name,qty:x.qty,unit:p.unit,unit_price:p.price,line_total:p.price*x.qty}:null}).filter(Boolean);let subtotal=lines.reduce((a,x)=>a+x.line_total,0),kg=lines.filter(x=>x.unit==="কেজি").reduce((a,x)=>a+x.qty,0),delivery=settings.delivery_enabled&&kg<Number(settings.free_delivery_min_kg)?Number(settings.delivery_charge):0,total=subtotal+delivery;let payload={customer_id:user.id,customer_name:$("customerName").value,phone:$("customerPhone").value,address:$("customerAddress").value,notes:$("orderNotes").value,payment_method:"COD",items:lines,subtotal,delivery_fee:delivery,total,status:"Pending"};let {data,error}=await sb.from("orders").insert(payload).select("id").single();if(error)return say("অর্ডার করা যায়নি: "+error.message);cart=[];saveCart();modal("checkoutModal",false);let msg=`আপনার অর্ডার গ্রহণ করা হয়েছে। Order ID: ${data.id}`;say(msg);let wa=String(settings.whatsapp||"").replace(/\D/g,"");window.open(`https://wa.me/${wa}?text=${encodeURIComponent(msg)}`,"_blank");};
 $("trackForm").onsubmit=async e=>{e.preventDefault();let id=$("trackId").value.trim();let {data,error}=await sb.rpc("track_order_public",{p_order_id:id});$("trackResult").textContent=error?"অর্ডার পাওয়া যায়নি।":`Status: ${data?.status||"Unknown"}`};
 $("accountBtn").onclick=account;
-function account(){if(user){accountDashboard();return} $("accountContent").innerHTML=`<h2>Customer Account</h2><div class="notice">প্রথমে OTP যাচাই করে অ্যাকাউন্ট তৈরি করুন। পরবর্তীতে মোবাইল নম্বর ও পাসওয়ার্ড দিয়ে লগইন করতে পারবেন।</div><div class="stack"><label>মোবাইল নম্বর (country code সহ)<input id="authPhone" placeholder="+919876543210"></label><button class="solid-btn" id="sendOtp">OTP পাঠান / Send OTP</button><label>OTP<input id="authOtp"></label><label>নতুন পাসওয়ার্ড (প্রথমবার)<input id="authPass" type="password"></label><button class="solid-btn" id="verifyOtp">OTP যাচাই ও অ্যাকাউন্ট তৈরি</button><hr><h3>আগের অ্যাকাউন্টে লগইন</h3><label>মোবাইল নম্বর<input id="loginPhone"></label><label>পাসওয়ার্ড<input id="loginPass" type="password"></label><button class="solid-btn" id="phoneLogin">Login</button><p id="authMsg" class="notice"></p></div>`;modal("accountModal",true);
-$("sendOtp").onclick=async()=>{let {error}=await sb.auth.signInWithOtp({phone:$("authPhone").value,options:{shouldCreateUser:true}});$("authMsg").textContent=error?.message||"OTP পাঠানো হয়েছে। Supabase-এ Phone Auth ও SMS provider সক্রিয় থাকতে হবে."};
-$("verifyOtp").onclick=async()=>{let {data,error}=await sb.auth.verifyOtp({phone:$("authPhone").value,token:$("authOtp").value,type:"sms"});if(error){$("authMsg").textContent=error.message;return}let pass=$("authPass").value;if(pass.length<8){$("authMsg").textContent="পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের দিন।";return}let upd=await sb.auth.updateUser({password:pass});if(upd.error){$("authMsg").textContent=upd.error.message;return}user=data.user;await sb.from("customer_profiles").upsert({user_id:user.id,phone:user.phone});accountDashboard()};
-$("phoneLogin").onclick=async()=>{let {data,error}=await sb.auth.signInWithPassword({phone:$("loginPhone").value,password:$("loginPass").value});if(error){$("authMsg").textContent=error.message;return}user=data.user;accountDashboard()};}
+
+function account(){
+  if(user){
+    accountDashboard();
+    return;
+  }
+
+  $("accountContent").innerHTML = `
+    <h2>Customer Account</h2>
+
+    <div class="stack">
+      <h3>নতুন অ্যাকাউন্ট তৈরি করুন</h3>
+
+      <label>মোবাইল নম্বর (Country Code সহ)
+        <input id="authPhone" type="tel"
+          placeholder="+919876543210" autocomplete="tel">
+      </label>
+
+      <label>নতুন পাসওয়ার্ড
+        <input id="authPass" type="password"
+          minlength="8" autocomplete="new-password"
+          placeholder="কমপক্ষে ৮ অক্ষর">
+      </label>
+
+      <button class="solid-btn" id="registerPhone">
+        Registration করুন
+      </button>
+
+      <hr>
+
+      <h3>আগের অ্যাকাউন্টে Login</h3>
+
+      <label>মোবাইল নম্বর
+        <input id="loginPhone" type="tel"
+          placeholder="+919876543210" autocomplete="tel">
+      </label>
+
+      <label>পাসওয়ার্ড
+        <input id="loginPass" type="password"
+          autocomplete="current-password">
+      </label>
+
+      <button class="solid-btn" id="phoneLogin">
+        Login করুন
+      </button>
+
+      <p id="authMsg" class="notice"></p>
+    </div>
+  `;
+
+  modal("accountModal",true);
+
+  $("registerPhone").onclick = async () => {
+    const phone = $("authPhone").value.trim();
+    const password = $("authPass").value;
+
+    if(!phone || !password){
+      $("authMsg").textContent =
+        "মোবাইল নম্বর ও পাসওয়ার্ড দিন।";
+      return;
+    }
+
+    if(password.length < 8){
+      $("authMsg").textContent =
+        "পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে।";
+      return;
+    }
+
+    const {data,error} = await sb.auth.signUp({
+      phone,
+      password
+    });
+
+    if(error){
+      $("authMsg").textContent = error.message;
+      return;
+    }
+
+    if(!data.session){
+      $("authMsg").textContent =
+        "Registration হয়েছে। Supabase Phone Confirmation বন্ধ আছে কি না পরীক্ষা করুন।";
+      return;
+    }
+
+    user = data.user;
+
+    await sb.from("customer_profiles").upsert({
+      user_id:user.id,
+      phone:user.phone
+    });
+
+    $("authMsg").textContent =
+      "অ্যাকাউন্ট সফলভাবে তৈরি হয়েছে।";
+
+    accountDashboard();
+  };
+
+  $("phoneLogin").onclick = async () => {
+    const phone = $("loginPhone").value.trim();
+    const password = $("loginPass").value;
+
+    if(!phone || !password){
+      $("authMsg").textContent =
+        "মোবাইল নম্বর ও পাসওয়ার্ড দিন।";
+      return;
+    }
+
+    const {data,error} =
+      await sb.auth.signInWithPassword({
+        phone,
+        password
+      });
+
+    if(error){
+      $("authMsg").textContent = error.message;
+      return;
+    }
+
+    user = data.user;
+
+    accountDashboard();
+  };
+}
+
 async function accountDashboard(){let {data:orders}=await sb.from("orders").select("*").order("created_at",{ascending:false}).limit(30);$("accountContent").innerHTML=`<h2>আমার অ্যাকাউন্ট</h2><p>${esc(user.phone||"")}</p><div class="admin-actions"><button class="admin-action" id="refreshOrders">অর্ডার রিফ্রেশ</button><button class="admin-action" id="logoutCustomer">Logout</button></div><div id="myOrders">${(orders||[]).map(o=>`<div class="cart-row"><span><b>${esc(o.id)}</b><br>${esc(o.status)} · ${money(o.total)}</span>${["Pending","Confirmed"].includes(o.status)?`<button data-cancel="${o.id}">Cancel</button>`:""}</div>`).join("")||"এখনও কোনো অর্ডার নেই।"}</div>`;modal("accountModal",true);$("logoutCustomer").onclick=async()=>{await sb.auth.signOut();user=null;modal("accountModal",false)};$("refreshOrders").onclick=accountDashboard;document.querySelectorAll("[data-cancel]").forEach(b=>b.onclick=async()=>{if(!confirm("অর্ডার বাতিল করবেন?"))return;let {error}=await sb.rpc("customer_cancel_order",{p_order_id:b.dataset.cancel});if(error)say(error.message);else accountDashboard()})}
 function renderLang(){document.documentElement.lang=lang;document.querySelectorAll("[data-i18n]").forEach(el=>{let k=el.dataset.i18n;if(dict[lang][k])el.textContent=tr(k)});$("langToggle").textContent=lang==="bn"?"EN":"বাংলা";renderCats();renderProducts()}
 $("langToggle").onclick=()=>{lang=lang==="bn"?"en":"bn";localStorage.setItem("idm_lang",lang);renderLang()};
