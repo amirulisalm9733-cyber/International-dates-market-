@@ -21,8 +21,13 @@ async function show() {
   }
 
   if (!admin) {
-    return msg("এই User Admin Allowlist-এ নেই। User ID: " + user.id);
-  }
+  return msg(
+    "Admin Check Failed\n" +
+    "Logged-in ID: " + user.id + "\n" +
+    "Database Error: " + (adminError?.message || "None") + "\n" +
+    "Admin Record: " + JSON.stringify(admin)
+  );
+}
 
   session = (await sb.auth.getSession()).data.session;
 
