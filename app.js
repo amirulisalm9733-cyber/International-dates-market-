@@ -9,21 +9,19 @@ function modal(id,on){$(id).classList.toggle("show",on)}
 document.querySelectorAll("[data-close]").forEach(b=>b.onclick=()=>modal(b.dataset.close,false));
 function say(msg){alert(msg)}
 async function init() {
-  if (!sb || C.SUPABASE_URL.includes("YOUR-PROJECT")) {
+  if (!sb || !C.SUPABASE_URL || C.SUPABASE_URL.includes("YOUR-PROJECT")) {
     $("productGrid").innerHTML =
-      '<p class="notice">প্রথমে config.js-এ Supabase URL এবং Key বসান।</p>';
+      '<p class="notice">প্রথমে config.js-এ Supabase URL এবং Key বসান।';
     return;
   }
+
   try {
-    // আগে থেকে লগইন থাকলে সেটি ব্যবহার করবে
-    const { data: { session }, error } =
-      await sb.auth.getSession();
+    const { data: { session }, error } = await sb.auth.getSession();
 
     if (error) throw error;
 
     user = session?.user || null;
 
-    // লগইন না থাকলে স্বয়ংক্রিয় Guest Login
     if (!user) {
       const { data, error: guestError } =
         await sb.auth.signInAnonymously();
@@ -47,11 +45,11 @@ async function init() {
     console.error("Initialization error:", error);
 
     $("productGrid").innerHTML =
-      '<p class="notice">ওয়েবসাইট চালু করতে সমস্যা হচ্ছে। কিছুক্ষণ পর আবার চেষ্টা করুন।</p>';
+      '<p class="notice">ওয়েবসাইট চালু করতে সমস্যা হচ্ছে: ' +
+      esc(error.message) + '</p>';
   }
 }
-const {data:{session}}=await sb.auth.getSession();user=session?.user||null;
-await loadSettings();await loadProducts();renderCart();renderLang();sb.auth.onAuthStateChange((_e,s)=>{user=s?.user||null});}
+
 async function loadSettings(){let {data}=await sb.from("store_settings").select("*").eq("id",1).maybeSingle();if(data)settings={...settings,...data};let {data:c}=await sb.from("site_content").select("*").eq("id",1).maybeSingle();if(c){$("announcement").textContent=c.announcement||$("announcement").textContent;$("heroTitle").innerHTML=esc(c.hero_title||"আপনার পরিবারের জন্য <em>বিশ্বস্ত বাজার</em>").replace("বিশ্বস্ত বাজার","<em>বিশ্বস্ত বাজার</em>");$("heroText").textContent=c.hero_text||$("heroText").textContent;$("heroEyebrow").textContent=c.hero_eyebrow||"INTERNATIONAL DATES MARKET";$("heroImage").src=c.hero_image||$("heroImage").src;$("footerText").textContent=c.footer_text||"© International Dates Market";if(c.logo_url){$("logo").src=c.logo_url;$("logo").hidden=false;$("brandMark").hidden=true}if(c.menu_json?.length)$("mainNav").innerHTML=c.menu_json.map(x=>`<a href="${esc(x.href)}">${esc(x.label)}</a>`).join("")}
 $("storeName").textContent=settings.store_name;$("storeAddress").textContent=settings.address||"";$("deliveryText").textContent=`ফ্রি ডেলিভারি: ${settings.delivery_enabled?"চালু":"বন্ধ"} | ন্যূনতম ${settings.free_delivery_min_kg} কেজি`;let n=String(settings.whatsapp||"").replace(/\D/g,"");$("whatsappLink").href=`https://wa.me/${n}`;}
 const cats=[["all","সব"],["chicken","মুরগি"],["mutton","খাসি"],["eggs","ডিম"],["parts","চিকেন পার্টস"],["beef","গরুর মাংস"],["fish","মাছ"],["dry_foods","ড্রাই ফুডস"],["dates","খেজুর"],["offers","স্পেশাল অফার"]];
