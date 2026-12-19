@@ -14,7 +14,6 @@ async function init() {
       '<p class="notice">প্রথমে config.js-এ Supabase URL এবং Key বসান।</p>';
     return;
   }
-
   try {
     // আগে থেকে লগইন থাকলে সেটি ব্যবহার করবে
     const { data: { session }, error } =
@@ -73,7 +72,6 @@ function account() {
     say("অ্যাকাউন্ট চালু হচ্ছে। একটু পরে আবার চেষ্টা করুন।");
     return;
   }
-
   accountDashboard();
 }
 async function accountDashboard(){let {data:orders}=await sb.from("orders").select("*").order("created_at",{ascending:false}).limit(30);$("accountContent").innerHTML=`<h2>আমার অ্যাকাউন্ট</h2><p>${esc(user.phone||"")}</p><div class="admin-actions"><button class="admin-action" id="refreshOrders">অর্ডার রিফ্রেশ</button><button class="admin-action" id="logoutCustomer">Logout</button></div><div id="myOrders">${(orders||[]).map(o=>`<div class="cart-row"><span><b>${esc(o.id)}</b><br>${esc(o.status)} · ${money(o.total)}</span>${["Pending","Confirmed"].includes(o.status)?`<button data-cancel="${o.id}">Cancel</button>`:""}</div>`).join("")||"এখনও কোনো অর্ডার নেই।"}</div>`;modal("accountModal",true);$("logoutCustomer").onclick=async()=>{await sb.auth.signOut();user=null;modal("accountModal",false)};$("refreshOrders").onclick=accountDashboard;document.querySelectorAll("[data-cancel]").forEach(b=>b.onclick=async()=>{if(!confirm("অর্ডার বাতিল করবেন?"))return;let {error}=await sb.rpc("customer_cancel_order",{p_order_id:b.dataset.cancel});if(error)say(error.message);else accountDashboard()})}
