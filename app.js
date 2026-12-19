@@ -8,7 +8,49 @@ const tr=k=>dict[lang][k]||k, money=n=>currency+Number(n||0).toFixed(2), esc=s=>
 function modal(id,on){$(id).classList.toggle("show",on)}
 document.querySelectorAll("[data-close]").forEach(b=>b.onclick=()=>modal(b.dataset.close,false));
 function say(msg){alert(msg)}
-async function init(){if(!sb||C.SUPABASE_URL.includes("YOUR-PROJECT")){$("productGrid").innerHTML='<p class="notice">প্রথমে config.js-এ Supabase URL এবং publishable/anon key বসান। README-BN.txt দেখুন।</p>';return}
+async function init() {
+  if (!sb || C.SUPABASE_URL.includes("YOUR-PROJECT")) {
+    $("productGrid").innerHTML =
+      '<p class="notice">প্রথমে config.js-এ Supabase URL এবং Key বসান।</p>';
+    return;
+  }
+
+  try {
+    // আগে থেকে লগইন থাকলে সেটি ব্যবহার করবে
+    const { data: { session }, error } =
+      await sb.auth.getSession();
+
+    if (error) throw error;
+
+    user = session?.user || null;
+
+    // লগইন না থাকলে স্বয়ংক্রিয় Guest Login
+    if (!user) {
+      const { data, error: guestError } =
+        await sb.auth.signInAnonymously();
+
+      if (guestError) throw guestError;
+
+      user = data.user;
+    }
+
+    await loadSettings();
+    await loadProducts();
+
+    renderCart();
+    renderLang();
+
+    sb.auth.onAuthStateChange((_event, session) => {
+      user = session?.user || null;
+    });
+
+  } catch (error) {
+    console.error("Initialization error:", error);
+
+    $("productGrid").innerHTML =
+      '<p class="notice">ওয়েবসাইট চালু করতে সমস্যা হচ্ছে। কিছুক্ষণ পর আবার চেষ্টা করুন।</p>';
+  }
+}
 const {data:{session}}=await sb.auth.getSession();user=session?.user||null;
 await loadSettings();await loadProducts();renderCart();renderLang();sb.auth.onAuthStateChange((_e,s)=>{user=s?.user||null});}
 async function loadSettings(){let {data}=await sb.from("store_settings").select("*").eq("id",1).maybeSingle();if(data)settings={...settings,...data};let {data:c}=await sb.from("site_content").select("*").eq("id",1).maybeSingle();if(c){$("announcement").textContent=c.announcement||$("announcement").textContent;$("heroTitle").innerHTML=esc(c.hero_title||"আপনার পরিবারের জন্য <em>বিশ্বস্ত বাজার</em>").replace("বিশ্বস্ত বাজার","<em>বিশ্বস্ত বাজার</em>");$("heroText").textContent=c.hero_text||$("heroText").textContent;$("heroEyebrow").textContent=c.hero_eyebrow||"INTERNATIONAL DATES MARKET";$("heroImage").src=c.hero_image||$("heroImage").src;$("footerText").textContent=c.footer_text||"© International Dates Market";if(c.logo_url){$("logo").src=c.logo_url;$("logo").hidden=false;$("brandMark").hidden=true}if(c.menu_json?.length)$("mainNav").innerHTML=c.menu_json.map(x=>`<a href="${esc(x.href)}">${esc(x.label)}</a>`).join("")}
@@ -26,146 +68,14 @@ $("openCart").onclick=()=>modal("cartModal",true);$("checkoutBtn").onclick=()=>{
 $("checkoutForm").onsubmit=async e=>{e.preventDefault();if(!user){say("অর্ডার করতে আগে মোবাইল OTP দিয়ে অ্যাকাউন্টে লগইন করুন।");modal("checkoutModal",false);account();return}let lines=cart.map(x=>{let p=products.find(y=>String(y.id)===String(x.id));return p?{product_id:p.id,name:p.name,qty:x.qty,unit:p.unit,unit_price:p.price,line_total:p.price*x.qty}:null}).filter(Boolean);let subtotal=lines.reduce((a,x)=>a+x.line_total,0),kg=lines.filter(x=>x.unit==="কেজি").reduce((a,x)=>a+x.qty,0),delivery=settings.delivery_enabled&&kg<Number(settings.free_delivery_min_kg)?Number(settings.delivery_charge):0,total=subtotal+delivery;let payload={customer_id:user.id,customer_name:$("customerName").value,phone:$("customerPhone").value,address:$("customerAddress").value,notes:$("orderNotes").value,payment_method:"COD",items:lines,subtotal,delivery_fee:delivery,total,status:"Pending"};let {data,error}=await sb.from("orders").insert(payload).select("id").single();if(error)return say("অর্ডার করা যায়নি: "+error.message);cart=[];saveCart();modal("checkoutModal",false);let msg=`আপনার অর্ডার গ্রহণ করা হয়েছে। Order ID: ${data.id}`;say(msg);let wa=String(settings.whatsapp||"").replace(/\D/g,"");window.open(`https://wa.me/${wa}?text=${encodeURIComponent(msg)}`,"_blank");};
 $("trackForm").onsubmit=async e=>{e.preventDefault();let id=$("trackId").value.trim();let {data,error}=await sb.rpc("track_order_public",{p_order_id:id});$("trackResult").textContent=error?"অর্ডার পাওয়া যায়নি।":`Status: ${data?.status||"Unknown"}`};
 $("accountBtn").onclick=account;
-
-function account(){
-  if(user){
-    accountDashboard();
+function account() {
+  if (!user) {
+    say("অ্যাকাউন্ট চালু হচ্ছে। একটু পরে আবার চেষ্টা করুন।");
     return;
   }
 
-  $("accountContent").innerHTML = `
-    <h2>Customer Account</h2>
-
-    <div class="stack">
-
-      <h3>নতুন অ্যাকাউন্ট তৈরি করুন</h3>
-
-      <label>Email Address
-        <input id="authEmail"
-          type="email"
-          placeholder="আপনার ইমেইল লিখুন"
-          autocomplete="email">
-      </label>
-
-      <label>Password
-        <input id="authPass"
-          type="password"
-          minlength="8"
-          placeholder="কমপক্ষে ৮ অক্ষর"
-          autocomplete="new-password">
-      </label>
-
-      <button class="solid-btn" id="registerEmail">
-        Registration করুন
-      </button>
-
-      <hr>
-
-      <h3>আগের অ্যাকাউন্টে Login</h3>
-
-      <label>Email Address
-        <input id="loginEmail"
-          type="email"
-          placeholder="আপনার ইমেইল লিখুন"
-          autocomplete="email">
-      </label>
-
-      <label>Password
-        <input id="loginPass"
-          type="password"
-          placeholder="আপনার Password"
-          autocomplete="current-password">
-      </label>
-
-      <button class="solid-btn" id="emailLogin">
-        Login করুন
-      </button>
-
-      <p id="authMsg" class="notice"></p>
-
-    </div>
-  `;
-
-  modal("accountModal",true);
-
-  // Email Registration
-  $("registerEmail").onclick = async () => {
-
-    const email =
-      $("authEmail").value.trim().toLowerCase();
-
-    const password =
-      $("authPass").value;
-
-    if(!email || !password){
-      $("authMsg").textContent =
-        "Email Address ও Password দিন।";
-      return;
-    }
-
-    if(password.length < 8){
-      $("authMsg").textContent =
-        "Password কমপক্ষে ৮ অক্ষরের হতে হবে।";
-      return;
-    }
-
-    const {data,error} = await sb.auth.signUp({
-      email: email,
-      password: password
-    });
-
-    if(error){
-      $("authMsg").textContent = error.message;
-      return;
-    }
-
-    if(!data.session){
-      $("authMsg").textContent =
-        "Registration হয়েছে। আপনার Email Confirmation সম্পন্ন করুন, তারপর Login করুন।";
-      return;
-    }
-
-    user = data.user;
-
-    $("authMsg").textContent =
-      "আপনার অ্যাকাউন্ট সফলভাবে তৈরি হয়েছে।";
-
-    accountDashboard();
-  };
-
-  // Email Login
-  $("emailLogin").onclick = async () => {
-
-    const email =
-      $("loginEmail").value.trim().toLowerCase();
-
-    const password =
-      $("loginPass").value;
-
-    if(!email || !password){
-      $("authMsg").textContent =
-        "Email Address ও Password দিন।";
-      return;
-    }
-
-    const {data,error} =
-      await sb.auth.signInWithPassword({
-        email: email,
-        password: password
-      });
-
-    if(error){
-      $("authMsg").textContent =
-        "Email অথবা Password সঠিক নয়।";
-      return;
-    }
-
-    user = data.user;
-
-    accountDashboard();
-  };
+  accountDashboard();
 }
-
 async function accountDashboard(){let {data:orders}=await sb.from("orders").select("*").order("created_at",{ascending:false}).limit(30);$("accountContent").innerHTML=`<h2>আমার অ্যাকাউন্ট</h2><p>${esc(user.phone||"")}</p><div class="admin-actions"><button class="admin-action" id="refreshOrders">অর্ডার রিফ্রেশ</button><button class="admin-action" id="logoutCustomer">Logout</button></div><div id="myOrders">${(orders||[]).map(o=>`<div class="cart-row"><span><b>${esc(o.id)}</b><br>${esc(o.status)} · ${money(o.total)}</span>${["Pending","Confirmed"].includes(o.status)?`<button data-cancel="${o.id}">Cancel</button>`:""}</div>`).join("")||"এখনও কোনো অর্ডার নেই।"}</div>`;modal("accountModal",true);$("logoutCustomer").onclick=async()=>{await sb.auth.signOut();user=null;modal("accountModal",false)};$("refreshOrders").onclick=accountDashboard;document.querySelectorAll("[data-cancel]").forEach(b=>b.onclick=async()=>{if(!confirm("অর্ডার বাতিল করবেন?"))return;let {error}=await sb.rpc("customer_cancel_order",{p_order_id:b.dataset.cancel});if(error)say(error.message);else accountDashboard()})}
 function renderLang(){document.documentElement.lang=lang;document.querySelectorAll("[data-i18n]").forEach(el=>{let k=el.dataset.i18n;if(dict[lang][k])el.textContent=tr(k)});$("langToggle").textContent=lang==="bn"?"EN":"বাংলা";renderCats();renderProducts()}
 $("langToggle").onclick=()=>{lang=lang==="bn"?"en":"bn";localStorage.setItem("idm_lang",lang);renderLang()};
